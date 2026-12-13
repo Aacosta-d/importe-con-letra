@@ -1,18 +1,23 @@
 import { enteroAPalabras, LIMITE, terminaEnEscala, type Genero, type OpcionesPalabras } from './palabras.js';
+import { enteroAPalabrasEn } from './ingles.js';
 import { normalizarMonto } from './monto.js';
+import { MENSAJES, type Idioma, type Mensajes } from './mensajes.js';
 
-export type { Genero };
+export type { Genero, Idioma };
+
+/** Texto único o por idioma: `"peso"` o `{ es: "peso", en: "peso" }`. */
+export type NombreLocalizado = string | { es?: string; en?: string };
 
 export interface Moneda {
-  singular: string;
-  plural: string;
-  /** Por defecto "centavo". */
-  centavoSingular?: string;
-  /** Por defecto "centavos". */
-  centavoPlural?: string;
+  singular: NombreLocalizado;
+  plural: NombreLocalizado;
+  /** Por defecto "centavo" (en inglés, "cent"). */
+  centavoSingular?: NombreLocalizado;
+  /** Por defecto "centavos" (en inglés, "cents"). */
+  centavoPlural?: NombreLocalizado;
   /** Texto final, por ejemplo "M.N." o "USD". Vacío u omitido: sin sufijo. */
   sufijo?: string;
-  /** Género del nombre de la moneda ("una peseta"). Por defecto masculino. */
+  /** Género del nombre de la moneda ("una peseta"). Por defecto masculino. Solo aplica en español. */
   genero?: Genero;
 }
 
@@ -21,7 +26,15 @@ export const MONEDAS = {
   USD: { singular: 'dólar', plural: 'dólares', sufijo: 'USD' },
 } as const satisfies Record<string, Moneda>;
 
+/** Nombres de las monedas predefinidas cuando la salida es en inglés. */
+const NOMBRES_EN: Record<keyof typeof MONEDAS, { singular: string; plural: string }> = {
+  MXN: { singular: 'peso', plural: 'pesos' },
+  USD: { singular: 'dollar', plural: 'dollars' },
+};
+
 export interface OpcionesImporte {
+  /** Idioma de la salida: "es" (default) o "en". */
+  idioma?: Idioma;
   /** "MXN" (default), "USD" o un objeto con la moneda. */
   moneda?: keyof typeof MONEDAS | Moneda;
   /** Salida en mayúsculas. Default true. El sufijo se deja tal cual. */
@@ -30,103 +43,291 @@ export interface OpcionesImporte {
   centavos?: 'numerico' | 'letra';
   /** false omite el sufijo ("M.N."); un string lo reemplaza. Default true. */
   sufijo?: boolean | string;
-  /** "UN MIL" en lugar de "MIL". Default false. */
+  /** "UN MIL" en lugar de "MIL". Default false. Solo aplica en español. */
   unMil?: boolean;
   /** "error" (default) lanza RangeError; "menos" antepone "MENOS". */
   negativos?: 'error' | 'menos';
 }
 
-function resolverMoneda(m: OpcionesImporte['moneda']): Moneda {
-  if (m === undefined) return MONEDAS.MXN;
+export type OpcionesNumero = Pick<OpcionesPalabras, 'genero' | 'apocope' | 'unMil'> & {
+  /** Idioma de la salida: "es" (default) o "en". */
+  idioma?: Idioma;
+  /** Salida en mayúsculas. Default false. */
+  mayusculas?: boolean;
+};
+
+// ---- API en inglés: tipos ----
+
+export interface Currency {
+  singular: NombreLocalizado;
+  plural: NombreLocalizado;
+  /** Default "cent" (Spanish: "centavo"). */
+  centSingular?: NombreLocalizado;
+  /** Default "cents" (Spanish: "centavos"). */
+  centPlural?: NombreLocalizado;
+  /** Trailing text such as "M.N." or "USD". Empty or omitted: no suffix. */
+  suffix?: string;
+  /** Grammatical gender of the currency name. Spanish output only. Default masculine. */
+  gender?: 'masculine' | 'feminine';
+}
+
+export interface AmountOptions {
+  /** Output language: "en" (default) or "es". */
+  language?: Idioma;
+  /** "MXN" (default), "USD" or a custom currency object. */
+  currency?: keyof typeof MONEDAS | Currency;
+  /** Uppercase output. Default true. The suffix is left as is. */
+  uppercase?: boolean;
+  /** "fraction": "50/100" (default). "words": "AND FIFTY CENTS" (nothing is added for zero cents). */
+  cents?: 'fraction' | 'words';
+  /** false drops the suffix ("M.N."); a string replaces it. Default true. */
+  suffix?: boolean | string;
+  /** Spanish only: "UN MIL" instead of "MIL". Default false. Ignored in English. */
+  oneThousand?: boolean;
+  /** "error" (default) throws RangeError; "minus" prepends "MINUS". */
+  negatives?: 'error' | 'minus';
+}
+
+export interface NumberOptions {
+  /** Output language: "en" (default) or "es". */
+  language?: Idioma;
+  /** Uppercase output. Default false. */
+  uppercase?: boolean;
+  /** Spanish only: "un mil" instead of "mil". */
+  oneThousand?: boolean;
+  /** Spanish only: "veintiún" instead of "veintiuno". */
+  apocope?: boolean;
+  /** Spanish only: "una", "quinientas". Default masculine. */
+  gender?: 'masculine' | 'feminine';
+}
+
+// ---- Núcleo común ----
+
+interface Resuelto {
+  lang: Idioma;
+  moneda: { singular: string; plural: string; centSingular: string; centPlural: string; sufijo: string; genero: Genero };
+  mayusculas: boolean;
+  centavos: 'numerico' | 'letra';
+  sufijo: boolean | string;
+  unMil: boolean;
+  negativos: 'error' | 'menos';
+  negHint: string;
+}
+
+/** Nombres públicos de las opciones y de los valores, por API. */
+interface Spec {
+  lang: Idioma;
+  idioma: string;
+  mayusculas: string;
+  centavos: string;
+  sufijo: string;
+  unMil: string;
+  negativos: string;
+  genero: string;
+  centavosValores: readonly [string, string];
+  negativosValores: readonly [string, string];
+  generoValores: readonly [string, string];
+  campos: { singular: string; plural: string; centSingular: string; centPlural: string; sufijo: string; genero: string };
+}
+
+const SPEC_ES: Spec = {
+  lang: 'es', idioma: 'idioma', mayusculas: 'mayusculas', centavos: 'centavos', sufijo: 'sufijo', unMil: 'unMil',
+  negativos: 'negativos', genero: 'genero',
+  centavosValores: ['numerico', 'letra'], negativosValores: ['error', 'menos'], generoValores: ['masculino', 'femenino'],
+  campos: { singular: 'singular', plural: 'plural', centSingular: 'centavoSingular', centPlural: 'centavoPlural', sufijo: 'sufijo', genero: 'genero' },
+};
+
+const SPEC_EN: Spec = {
+  lang: 'en', idioma: 'language', mayusculas: 'uppercase', centavos: 'cents', sufijo: 'suffix', unMil: 'oneThousand',
+  negativos: 'negatives', genero: 'gender',
+  centavosValores: ['fraction', 'words'], negativosValores: ['error', 'minus'], generoValores: ['masculine', 'feminine'],
+  campos: { singular: 'singular', plural: 'plural', centSingular: 'centSingular', centPlural: 'centPlural', sufijo: 'suffix', genero: 'gender' },
+};
+
+const comillas = (vals: readonly unknown[]): string => vals.map((v) => `"${String(v)}"`).join(', ');
+
+/** Lee el idioma antes que nada: los demás errores salen en ese idioma. */
+function leerIdioma(o: Record<string, unknown>, spec: Spec): Idioma {
+  const l = o[spec.idioma];
+  if (l === undefined) return spec.lang;
+  if (l !== 'es' && l !== 'en') {
+    throw new TypeError(MENSAJES[spec.lang].optionInvalid(spec.idioma, l, comillas(['es', 'en'])));
+  }
+  return l;
+}
+
+function leerObjeto(opciones: unknown, spec: Spec): Record<string, unknown> {
+  if (opciones === null || opciones === undefined) return {};
+  if (typeof opciones !== 'object') throw new TypeError(MENSAJES[spec.lang].optionsObject);
+  return opciones as Record<string, unknown>;
+}
+
+function enumerada(o: Record<string, unknown>, nombre: string, validos: readonly string[], msg: Mensajes): string | undefined {
+  const v = o[nombre];
+  if (v === undefined) return undefined;
+  if (!validos.includes(v as string)) throw new TypeError(msg.optionInvalid(nombre, v, comillas(validos)));
+  return v as string;
+}
+
+function booleana(o: Record<string, unknown>, nombre: string, msg: Mensajes): boolean | undefined {
+  const v = o[nombre];
+  if (v === undefined) return undefined;
+  if (typeof v !== 'boolean') throw new TypeError(msg.optionBoolean(nombre));
+  return v;
+}
+
+function nombreLocal(v: unknown, lang: Idioma): string | undefined {
+  if (typeof v === 'string') return v;
+  if (v && typeof v === 'object') {
+    const t = (v as Record<string, unknown>)[lang];
+    if (typeof t === 'string') return t;
+  }
+  return undefined;
+}
+
+function resolverMoneda(m: unknown, monedaKey: string, lang: Idioma, spec: Spec, msg: Mensajes): Resuelto['moneda'] {
+  const c = spec.campos;
+  const hint = `{ ${c.singular}, ${c.plural} }`;
+  const porDefecto = {
+    centSingular: lang === 'en' ? 'cent' : 'centavo',
+    centPlural: lang === 'en' ? 'cents' : 'centavos',
+  };
+  if (m === undefined) m = 'MXN';
   if (typeof m === 'string') {
-    const preset = Object.hasOwn(MONEDAS, m) ? (MONEDAS as Record<string, Moneda>)[m] : undefined;
-    if (!preset) throw new TypeError(`Moneda desconocida: "${m}". Usa "MXN", "USD" o un objeto { singular, plural }.`);
-    return preset;
+    if (!Object.hasOwn(MONEDAS, m)) throw new TypeError(msg.unknownCurrency(m, hint));
+    const k = m as keyof typeof MONEDAS;
+    const nombres = lang === 'en' ? NOMBRES_EN[k] : MONEDAS[k];
+    return { ...nombres, ...porDefecto, sufijo: MONEDAS[k].sufijo, genero: 'masculino' };
   }
-  if (!m || typeof m.singular !== 'string' || typeof m.plural !== 'string') {
-    throw new TypeError('La moneda personalizada necesita { singular, plural }.');
+  const o = m as Record<string, unknown> | null;
+  const singular = o ? nombreLocal(o[c.singular], lang) : undefined;
+  const plural = o ? nombreLocal(o[c.plural], lang) : undefined;
+  if (!o || typeof o !== 'object' || singular === undefined || plural === undefined) {
+    throw new TypeError(msg.customCurrency(hint));
   }
-  if (m.genero !== undefined && m.genero !== 'masculino' && m.genero !== 'femenino') {
-    throw new TypeError(`moneda.genero no válido: ${String(m.genero)}. Usa "masculino" o "femenino".`);
+  const g = o[c.genero];
+  if (g !== undefined && !spec.generoValores.includes(g as string)) {
+    throw new TypeError(msg.badGender(`${monedaKey}.${c.genero}`, g, comillas(spec.generoValores)));
   }
-  return m;
+  return {
+    singular,
+    plural,
+    centSingular: nombreLocal(o[c.centSingular], lang) ?? porDefecto.centSingular,
+    centPlural: nombreLocal(o[c.centPlural], lang) ?? porDefecto.centPlural,
+    sufijo: typeof o[c.sufijo] === 'string' ? (o[c.sufijo] as string) : '',
+    genero: g === spec.generoValores[1] ? 'femenino' : 'masculino',
+  };
 }
 
-function validarOpciones(o: OpcionesImporte): void {
-  if (typeof o !== 'object') throw new TypeError('Las opciones deben ser un objeto.');
-  const enumeradas: Array<[string, unknown, unknown[]]> = [
-    ['centavos', o.centavos, ['numerico', 'letra']],
-    ['negativos', o.negativos, ['error', 'menos']],
-  ];
-  for (const [nombre, valor, validos] of enumeradas) {
-    if (valor !== undefined && !validos.includes(valor)) {
-      throw new TypeError(`Opción "${nombre}" no válida: ${String(valor)}. Valores: ${validos.map((v) => `"${String(v)}"`).join(', ')}.`);
-    }
+function resolverOpciones(opciones: unknown, monedaKey: string, spec: Spec): Resuelto {
+  const o = leerObjeto(opciones, spec);
+  const lang = leerIdioma(o, spec);
+  const msg = MENSAJES[lang];
+  const cent = enumerada(o, spec.centavos, spec.centavosValores, msg);
+  const neg = enumerada(o, spec.negativos, spec.negativosValores, msg);
+  const mayusculas = booleana(o, spec.mayusculas, msg);
+  const unMil = booleana(o, spec.unMil, msg);
+  const sufijo = o[spec.sufijo];
+  if (sufijo !== undefined && typeof sufijo !== 'boolean' && typeof sufijo !== 'string') {
+    throw new TypeError(msg.optionBoolOrString(spec.sufijo));
   }
-  for (const nombre of ['mayusculas', 'unMil'] as const) {
-    if (o[nombre] !== undefined && typeof o[nombre] !== 'boolean') {
-      throw new TypeError(`Opción "${nombre}" debe ser boolean.`);
-    }
-  }
-  if (o.sufijo !== undefined && typeof o.sufijo !== 'boolean' && typeof o.sufijo !== 'string') {
-    throw new TypeError('Opción "sufijo" debe ser boolean o string.');
-  }
+  return {
+    lang,
+    moneda: resolverMoneda(o[monedaKey], monedaKey, lang, spec, msg),
+    mayusculas: mayusculas ?? true,
+    centavos: cent === spec.centavosValores[1] ? 'letra' : 'numerico',
+    sufijo: sufijo ?? true,
+    unMil: unMil ?? false,
+    negativos: neg === spec.negativosValores[1] ? 'menos' : 'error',
+    negHint: `{ ${spec.negativos}: "${spec.negativosValores[1]}" }`,
+  };
 }
 
-/**
- * Importe con letra: "UN MIL DOSCIENTOS TREINTA Y CUATRO PESOS 50/100 M.N."
- */
-export function importeConLetra(monto: number | string | bigint, opciones: OpcionesImporte | null = {}): string {
-  const { mayusculas = true, centavos: formato = 'numerico', sufijo = true, unMil = false, negativos = 'error' } = opciones ?? {};
-  validarOpciones(opciones ?? {});
-  const moneda = resolverMoneda((opciones ?? {}).moneda);
-  const { negativo, enteros, centavos } = normalizarMonto(monto);
+function convertirImporte(monto: unknown, r: Resuelto): string {
+  const en = r.lang === 'en';
+  const msg = MENSAJES[r.lang];
+  const { negativo, enteros, centavos } = normalizarMonto(monto, r.lang);
 
-  if (enteros >= LIMITE) throw new RangeError('El monto está fuera de rango (debe ser menor a 10^24).');
-  if (negativo && negativos !== 'menos') {
-    throw new RangeError('El monto es negativo. Usa { negativos: "menos" } si quieres permitirlo.');
-  }
+  if (enteros >= LIMITE) throw new RangeError(msg.amountOutOfRange);
+  if (negativo && r.negativos !== 'menos') throw new RangeError(msg.amountNegative(r.negHint));
 
-  const genero = moneda.genero ?? 'masculino';
-  const palabras = enteroAPalabras(enteros, { genero, apocope: true, unMil });
-  const nombre = enteros === 1n ? moneda.singular : (terminaEnEscala(enteros) ? 'de ' : '') + moneda.plural;
+  const { moneda } = r;
+  const palabras = en ? enteroAPalabrasEn(enteros) : enteroAPalabras(enteros, { genero: moneda.genero, apocope: true, unMil: r.unMil });
+  const plural = !en && terminaEnEscala(enteros) ? `de ${moneda.plural}` : moneda.plural;
+  const nombre = enteros === 1n ? moneda.singular : plural;
 
-  let texto = `${negativo ? 'menos ' : ''}${palabras} ${nombre}`;
-  if (formato === 'letra') {
-    const cs = moneda.centavoSingular ?? 'centavo';
-    const cp = moneda.centavoPlural ?? 'centavos';
-    const letras = enteroAPalabras(BigInt(centavos), { apocope: true });
-    if (centavos > 0) texto += ` con ${letras} ${centavos === 1 ? cs : cp}`;
+  let texto = `${negativo ? (en ? 'minus' : 'menos') + ' ' : ''}${palabras} ${nombre}`;
+  if (r.centavos === 'letra') {
+    if (centavos > 0) {
+      const letras = en ? enteroAPalabrasEn(BigInt(centavos)) : enteroAPalabras(BigInt(centavos), { apocope: true });
+      texto += ` ${en ? 'and' : 'con'} ${letras} ${centavos === 1 ? moneda.centSingular : moneda.centPlural}`;
+    }
   } else {
     texto += ` ${String(centavos).padStart(2, '0')}/100`;
   }
-  if (mayusculas) texto = texto.toUpperCase();
+  if (r.mayusculas) texto = texto.toUpperCase();
 
-  const sfx = sufijo === false ? '' : typeof sufijo === 'string' ? sufijo : (moneda.sufijo ?? '');
+  const sfx = r.sufijo === false ? '' : typeof r.sufijo === 'string' ? r.sufijo : moneda.sufijo;
   return sfx ? `${texto} ${sfx}` : texto;
+}
+
+function convertirNumero(n: unknown, o: unknown, spec: Spec): string {
+  const obj = leerObjeto(o, spec);
+  const lang = leerIdioma(obj, spec);
+  const msg = MENSAJES[lang];
+  const mayusculas = booleana(obj, spec.mayusculas, msg) ?? false;
+  const unMil = booleana(obj, spec.unMil, msg);
+  const apocope = booleana(obj, 'apocope', msg);
+  const gen = enumerada(obj, spec.genero, spec.generoValores, msg);
+
+  let valor: bigint;
+  if (typeof n === 'bigint') {
+    valor = n;
+  } else if (typeof n === 'number') {
+    if (!Number.isFinite(n)) throw new TypeError(msg.numberNotFinite(n));
+    if (Math.abs(n) > Number.MAX_SAFE_INTEGER) throw new RangeError(msg.numberUnsafe);
+    valor = BigInt(Math.trunc(n));
+  } else {
+    throw new TypeError(msg.numberType(typeof n));
+  }
+  const abs = valor < 0n ? -valor : valor;
+  if (abs >= LIMITE) throw new RangeError(msg.numberOutOfRange);
+  const palabras = lang === 'en'
+    ? enteroAPalabrasEn(abs)
+    : enteroAPalabras(abs, { genero: gen === spec.generoValores[1] ? 'femenino' : 'masculino', apocope, unMil });
+  const texto = valor < 0n ? `${lang === 'en' ? 'minus' : 'menos'} ${palabras}` : palabras;
+  return mayusculas ? texto.toUpperCase() : texto;
+}
+
+// ---- API pública ----
+
+/**
+ * Importe con letra: "UN MIL DOSCIENTOS TREINTA Y CUATRO PESOS 50/100 M.N."
+ * Con `{ idioma: 'en' }`: "ONE THOUSAND TWO HUNDRED THIRTY-FOUR PESOS 50/100 M.N."
+ */
+export function importeConLetra(monto: number | string | bigint, opciones: OpcionesImporte | null = {}): string {
+  return convertirImporte(monto, resolverOpciones(opciones, 'moneda', SPEC_ES));
 }
 
 /**
  * Parte entera en palabras, sin sustantivo: "mil doscientos treinta y cuatro", "veintiuno".
  * Acepta negativos ("menos cinco"). Los decimales de un number se truncan.
  */
-export function numeroALetras(
-  n: number | bigint,
-  opciones: Pick<OpcionesPalabras, 'genero' | 'apocope' | 'unMil'> = {},
-): string {
-  let valor: bigint;
-  if (typeof n === 'bigint') {
-    valor = n;
-  } else if (typeof n === 'number') {
-    if (!Number.isFinite(n)) throw new TypeError(`Se esperaba un número finito, se recibió ${n}.`);
-    if (Math.abs(n) > Number.MAX_SAFE_INTEGER) {
-      throw new RangeError('El número supera Number.MAX_SAFE_INTEGER. Pásalo como bigint.');
-    }
-    valor = BigInt(Math.trunc(n));
-  } else {
-    throw new TypeError(`Se esperaba number o bigint, se recibió ${typeof n}.`);
-  }
-  const abs = valor < 0n ? -valor : valor;
-  const texto = enteroAPalabras(abs, opciones);
-  return valor < 0n ? `menos ${texto}` : texto;
+export function numeroALetras(n: number | bigint, opciones: OpcionesNumero = {}): string {
+  return convertirNumero(n, opciones, SPEC_ES);
+}
+
+/**
+ * English alias of `importeConLetra`: "ONE THOUSAND TWO HUNDRED THIRTY-FOUR PESOS 50/100 M.N."
+ */
+export function amountToWords(amount: number | string | bigint, options: AmountOptions | null = {}): string {
+  return convertirImporte(amount, resolverOpciones(options, 'currency', SPEC_EN));
+}
+
+/**
+ * English alias of `numeroALetras`: integer part in words, no currency noun.
+ * Negative numbers read "minus five". The decimals of a number are truncated.
+ */
+export function numberToWords(n: number | bigint, options: NumberOptions = {}): string {
+  return convertirNumero(n, options, SPEC_EN);
 }
