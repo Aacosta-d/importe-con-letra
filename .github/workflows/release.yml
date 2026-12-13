@@ -18,6 +18,12 @@ jobs:
           node-version: 22
           cache: npm
           registry-url: https://registry.npmjs.org
+      - name: Verificar que el tag coincide con package.json
+        run: |
+          if [ "${GITHUB_REF_NAME#v}" != "$(node -p "require('./package.json').version")" ]; then
+            echo "El tag $GITHUB_REF_NAME no coincide con la versión de package.json" >&2
+            exit 1
+          fi
       - run: npm ci
       - run: npm run lint
       - run: npm test
