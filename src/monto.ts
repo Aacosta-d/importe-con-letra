@@ -1,3 +1,5 @@
+import { MENSAJES, type Idioma } from './mensajes.js';
+
 /** Lectura de montos a centavos enteros, sin pasar por aritmética de coma flotante. */
 
 export interface MontoNormalizado {
@@ -13,13 +15,13 @@ const FORMATO = /^([+-])?\s*\$?\s*([+-])?\s*([1-9]\d{0,2}(?:,\d{3})+|\d*)(?:\.(\
 const MAX_EXPONENTE = 30;
 
 /** Expande notación científica ("1e-7", "1.5e+3") a decimal plano. */
-function expandirExponente(texto: string): string {
+function expandirExponente(texto: string, lang: Idioma): string {
   const m = /^([+-]?)(\d*)\.?(\d*)e([+-]?\d+)$/i.exec(texto);
   if (!m) return texto;
   const [, signo = '', ent = '', frac = '', exp = '0'] = m;
   const digitos = ent + frac;
   if (!(Math.abs(Number(exp)) <= MAX_EXPONENTE)) {
-    throw new RangeError(`Exponente fuera de rango en "${texto.slice(0, 40)}": usa |exponente| <= ${MAX_EXPONENTE}.`);
+    throw new RangeError(MENSAJES[lang].exponent(texto.slice(0, 40), MAX_EXPONENTE));
   }
   const punto = ent.length + Number(exp);
   if (punto <= 0) return `${signo}0.${'0'.repeat(-punto)}${digitos}`;
@@ -27,31 +29,32 @@ function expandirExponente(texto: string): string {
   return `${signo}${digitos.slice(0, punto)}.${digitos.slice(punto)}`;
 }
 
-export function normalizarMonto(monto: unknown): MontoNormalizado {
+export function normalizarMonto(monto: unknown, lang: Idioma = 'es'): MontoNormalizado {
+  const msg = MENSAJES[lang];
   let texto: string;
   if (typeof monto === 'number') {
     if (!Number.isFinite(monto)) {
-      throw new TypeError(`El monto debe ser un número finito, se recibió ${monto}.`);
+      throw new TypeError(msg.amountNotFinite(monto));
     }
     if (Math.abs(monto) > Number.MAX_SAFE_INTEGER) {
-      throw new RangeError('El monto supera Number.MAX_SAFE_INTEGER y perdería precisión. Pásalo como string.');
+      throw new RangeError(msg.amountUnsafe);
     }
-    texto = expandirExponente(String(monto));
+    texto = expandirExponente(String(monto), lang);
   } else if (typeof monto === 'bigint') {
     texto = monto.toString();
   } else if (typeof monto === 'string') {
-    texto = expandirExponente(monto.trim());
+    texto = expandirExponente(monto.trim(), lang);
   } else {
-    throw new TypeError(`El monto debe ser number, string o bigint, se recibió ${monto === null ? 'null' : typeof monto}.`);
+    throw new TypeError(msg.amountType(monto === null ? 'null' : typeof monto));
   }
 
   const m = FORMATO.exec(texto);
   const digitosEnteros = m?.[3]?.replace(/,/g, '') ?? '';
   const frac = m?.[4] ?? '';
   if (!m || (digitosEnteros === '' && frac === '')) {
-    throw new TypeError(`Monto no válido: "${String(monto)}". Usa formatos como 1234.5, "1,234.50" o "$1,234.50".`);
+    throw new TypeError(msg.amountInvalid(String(monto)));
   }
-  if (m[1] && m[2]) throw new TypeError(`Monto no válido: "${String(monto)}" (doble signo).`);
+  if (m[1] && m[2]) throw new TypeError(msg.amountDoubleSign(String(monto)));
 
   const negativoBruto = m[1] === '-' || m[2] === '-';
   // Redondeo half-up (hacia fuera de cero) sobre la representación decimal.
