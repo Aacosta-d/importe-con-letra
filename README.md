@@ -133,7 +133,7 @@ Diferencias de comportamiento, probadas con `numero-a-letras@1.0.6`:
 | `-5` | `Novecientos Noventa y Nueve Mil ... Cinco Pesos` (error) | `RangeError`, o `MENOS CINCO PESOS` con `negativos: "menos"` |
 | `"$1,234"` | `Pesos` (error) | `MIL DOSCIENTOS TREINTA Y CUATRO PESOS 00/100 M.N.` |
 | `1.005` | `Un Peso 00/100 M.N.` | `UN PESO 01/100 M.N.` |
-| `NaN` | resultado inválido | `TypeError` |
+| `NaN` | `Pesos` (error) | `TypeError` |
 
 La función vieja acepta un segundo argumento con `plural`, `singular`, `centPlural` y `centSingular`. Aquí eso es `moneda: { singular, plural, centavoSingular, centavoPlural }`.
 
