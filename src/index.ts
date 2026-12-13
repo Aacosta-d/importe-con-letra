@@ -26,7 +26,7 @@ export interface OpcionesImporte {
   moneda?: keyof typeof MONEDAS | Moneda;
   /** Salida en mayúsculas. Default true. El sufijo se deja tal cual. */
   mayusculas?: boolean;
-  /** "numerico": "50/100" (default). "letra": "CON CINCUENTA CENTAVOS". */
+  /** "numerico": "50/100" (default). "letra": "CON CINCUENTA CENTAVOS" (sin centavos no agrega nada). */
   centavos?: 'numerico' | 'letra';
   /** false omite el sufijo ("M.N."); un string lo reemplaza. Default true. */
   sufijo?: boolean | string;
@@ -39,22 +39,47 @@ export interface OpcionesImporte {
 function resolverMoneda(m: OpcionesImporte['moneda']): Moneda {
   if (m === undefined) return MONEDAS.MXN;
   if (typeof m === 'string') {
-    const preset = (MONEDAS as Record<string, Moneda>)[m];
+    const preset = Object.hasOwn(MONEDAS, m) ? (MONEDAS as Record<string, Moneda>)[m] : undefined;
     if (!preset) throw new TypeError(`Moneda desconocida: "${m}". Usa "MXN", "USD" o un objeto { singular, plural }.`);
     return preset;
   }
   if (!m || typeof m.singular !== 'string' || typeof m.plural !== 'string') {
     throw new TypeError('La moneda personalizada necesita { singular, plural }.');
   }
+  if (m.genero !== undefined && m.genero !== 'masculino' && m.genero !== 'femenino') {
+    throw new TypeError(`moneda.genero no válido: ${String(m.genero)}. Usa "masculino" o "femenino".`);
+  }
   return m;
+}
+
+function validarOpciones(o: OpcionesImporte): void {
+  if (typeof o !== 'object') throw new TypeError('Las opciones deben ser un objeto.');
+  const enumeradas: Array<[string, unknown, unknown[]]> = [
+    ['centavos', o.centavos, ['numerico', 'letra']],
+    ['negativos', o.negativos, ['error', 'menos']],
+  ];
+  for (const [nombre, valor, validos] of enumeradas) {
+    if (valor !== undefined && !validos.includes(valor)) {
+      throw new TypeError(`Opción "${nombre}" no válida: ${String(valor)}. Valores: ${validos.map((v) => `"${String(v)}"`).join(', ')}.`);
+    }
+  }
+  for (const nombre of ['mayusculas', 'unMil'] as const) {
+    if (o[nombre] !== undefined && typeof o[nombre] !== 'boolean') {
+      throw new TypeError(`Opción "${nombre}" debe ser boolean.`);
+    }
+  }
+  if (o.sufijo !== undefined && typeof o.sufijo !== 'boolean' && typeof o.sufijo !== 'string') {
+    throw new TypeError('Opción "sufijo" debe ser boolean o string.');
+  }
 }
 
 /**
  * Importe con letra: "UN MIL DOSCIENTOS TREINTA Y CUATRO PESOS 50/100 M.N."
  */
-export function importeConLetra(monto: number | string, opciones: OpcionesImporte = {}): string {
-  const { mayusculas = true, centavos: formato = 'numerico', sufijo = true, unMil = false, negativos = 'error' } = opciones;
-  const moneda = resolverMoneda(opciones.moneda);
+export function importeConLetra(monto: number | string | bigint, opciones: OpcionesImporte | null = {}): string {
+  const { mayusculas = true, centavos: formato = 'numerico', sufijo = true, unMil = false, negativos = 'error' } = opciones ?? {};
+  validarOpciones(opciones ?? {});
+  const moneda = resolverMoneda((opciones ?? {}).moneda);
   const { negativo, enteros, centavos } = normalizarMonto(monto);
 
   if (enteros >= LIMITE) throw new RangeError('El monto está fuera de rango (debe ser menor a 10^24).');
@@ -71,7 +96,7 @@ export function importeConLetra(monto: number | string, opciones: OpcionesImport
     const cs = moneda.centavoSingular ?? 'centavo';
     const cp = moneda.centavoPlural ?? 'centavos';
     const letras = enteroAPalabras(BigInt(centavos), { apocope: true });
-    texto += ` con ${letras} ${centavos === 1 ? cs : cp}`;
+    if (centavos > 0) texto += ` con ${letras} ${centavos === 1 ? cs : cp}`;
   } else {
     texto += ` ${String(centavos).padStart(2, '0')}/100`;
   }

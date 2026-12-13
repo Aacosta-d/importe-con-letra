@@ -7,7 +7,7 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "lib": ["ES2020"]
+    "lib": ["ES2022"]
   },
   "include": ["src", "test", "tsup.config.ts", "vitest.config.ts"]
 }

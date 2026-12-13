@@ -122,7 +122,7 @@ describe('strings con formato', () => {
     expect(importeConLetra(entrada)).toBe(esperado);
   });
 
-  it.each(['', '   ', 'abc', '$', '.', '1,23', '12,34,56', '1.2.3', '1 000', '--5', '$$5', '+-5', '5e', '1,234,5'])(
+  it.each(['', '   ', 'abc', '$', '.', '1,23', '12,34,56', '01,234', '0,123', '12,3456', '1,2345', '1234,567', ',123', '1.2.3', '1 000', '--5', '$$5', '+-5', '5e', '1,234,5'])(
     'rechaza "%s" con TypeError',
     (entrada) => {
       expect(() => importeConLetra(entrada)).toThrow(TypeError);
@@ -159,7 +159,7 @@ describe('errores', () => {
   });
 
   it('bigint como monto', () => {
-    expect(importeConLetra(5n as never)).toBe('CINCO PESOS 00/100 M.N.');
+    expect(importeConLetra(5n)).toBe('CINCO PESOS 00/100 M.N.');
   });
 });
 
@@ -199,7 +199,8 @@ describe('opciones', () => {
     expect(importeConLetra(1234.5, { centavos: 'letra' })).toBe('MIL DOSCIENTOS TREINTA Y CUATRO PESOS CON CINCUENTA CENTAVOS M.N.');
     expect(importeConLetra(1.01, { centavos: 'letra' })).toBe('UN PESO CON UN CENTAVO M.N.');
     expect(importeConLetra(1.21, { centavos: 'letra' })).toBe('UN PESO CON VEINTIÚN CENTAVOS M.N.');
-    expect(importeConLetra(3, { centavos: 'letra' })).toBe('TRES PESOS CON CERO CENTAVOS M.N.');
+    expect(importeConLetra(3, { centavos: 'letra' })).toBe('TRES PESOS M.N.');
+    expect(importeConLetra(201, { centavos: 'letra' })).toBe('DOSCIENTOS UN PESOS M.N.');
     expect(importeConLetra(3.5, { centavos: 'letra', mayusculas: false })).toBe('tres pesos con cincuenta centavos M.N.');
   });
 
@@ -207,7 +208,7 @@ describe('opciones', () => {
     expect(importeConLetra(5, { sufijo: false })).toBe('CINCO PESOS 00/100');
     expect(importeConLetra(5, { sufijo: 'MXN' })).toBe('CINCO PESOS 00/100 MXN');
     expect(importeConLetra(5, { sufijo: true })).toBe('CINCO PESOS 00/100 M.N.');
-    expect(importeConLetra(5, { sufijo: false, centavos: 'letra' })).toBe('CINCO PESOS CON CERO CENTAVOS');
+    expect(importeConLetra(5, { sufijo: false, centavos: 'letra' })).toBe('CINCO PESOS');
   });
 
   it('USD', () => {
@@ -280,5 +281,47 @@ describe('numeroALetras', () => {
       expect(t).not.toMatch(/ {2}|^ | $/);
       expect(t).not.toMatch(/\bun mil\b/);
     }
+  });
+});
+
+describe('endurecimiento', () => {
+  it('exponentes absurdos fallan rápido con RangeError', () => {
+    const t = Date.now();
+    expect(() => importeConLetra('1e300000000')).toThrow(RangeError);
+    expect(() => importeConLetra('1e999999999')).toThrow(RangeError);
+    expect(() => importeConLetra('1e-999999999')).toThrow(RangeError);
+    expect(Date.now() - t).toBeLessThan(200);
+  });
+
+  it('moneda por nombre hereda de Object.prototype: TypeError', () => {
+    for (const m of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+      expect(() => importeConLetra(1, { moneda: m as never })).toThrow(/Moneda desconocida/);
+    }
+    expect(() => importeConLetra(1, { moneda: { singular: 'a', plural: 'b', genero: 'x' as never } })).toThrow(TypeError);
+  });
+
+  it('opciones null o undefined equivalen a {}', () => {
+    expect(importeConLetra(1, null)).toBe('UN PESO 00/100 M.N.');
+    expect(importeConLetra(1, undefined)).toBe('UN PESO 00/100 M.N.');
+    expect(() => importeConLetra(1, 5 as never)).toThrow(TypeError);
+  });
+
+  it('valores de opciones no válidos lanzan TypeError', () => {
+    expect(() => importeConLetra(1, { negativos: 'si' as never })).toThrow(/negativos/);
+    expect(() => importeConLetra(1, { centavos: 'words' as never })).toThrow(/centavos/);
+    expect(() => importeConLetra(1, { mayusculas: 'no' as never })).toThrow(TypeError);
+    expect(() => importeConLetra(1, { unMil: 1 as never })).toThrow(TypeError);
+    expect(() => importeConLetra(1, { sufijo: 3 as never })).toThrow(TypeError);
+  });
+
+  it('bigint es un monto válido', () => {
+    expect(importeConLetra(5n)).toBe('CINCO PESOS 00/100 M.N.');
+    expect(importeConLetra(-5n, { negativos: 'menos' })).toBe('MENOS CINCO PESOS 00/100 M.N.');
+  });
+
+  it('separadores: coma = miles, punto = decimal', () => {
+    expect(importeConLetra('1,234')).toBe('MIL DOSCIENTOS TREINTA Y CUATRO PESOS 00/100 M.N.');
+    expect(importeConLetra('999,999.99')).toMatch(/^NOVECIENTOS .* 99\/100/);
+    expect(importeConLetra('1.234')).toBe('UN PESO 23/100 M.N.');
   });
 });
