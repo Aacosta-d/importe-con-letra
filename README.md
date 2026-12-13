@@ -1,152 +1,196 @@
 # importe-con-letra
 
-Convierte un importe a texto en pesos mexicanos, con el formato que se usa en facturas, recibos y PDFs de CFDI:
+[Leer en español](README.es.md)
+
+Turns a monetary amount into words, in English or Spanish, in the format used on invoices, checks and Mexican CFDI receipts:
 
 ```
-1234.5  →  MIL DOSCIENTOS TREINTA Y CUATRO PESOS 50/100 M.N.
+1234.5  ->  ONE THOUSAND TWO HUNDRED THIRTY-FOUR PESOS 50/100 M.N.
+1234.5  ->  MIL DOSCIENTOS TREINTA Y CUATRO PESOS 50/100 M.N.   (language: 'es')
 ```
 
-TypeScript, sin dependencias, ESM y CJS, Node 20 o superior. Alternativa mantenida a `numero-a-letras`.
+TypeScript, no runtime dependencies, ESM and CJS, Node 20 or later. A maintained alternative to `numero-a-letras`.
 
-## Instalación
+## Install
 
 ```bash
 npm install importe-con-letra
 ```
 
-## Uso
+## Usage
 
 ```ts
-import { importeConLetra, numeroALetras } from 'importe-con-letra';
+import { amountToWords, numberToWords } from 'importe-con-letra';
 
-importeConLetra(1234.5);        // 'MIL DOSCIENTOS TREINTA Y CUATRO PESOS 50/100 M.N.'
-importeConLetra('$1,234.50');   // igual que el anterior
-importeConLetra(1);             // 'UN PESO 00/100 M.N.'
-importeConLetra(0);             // 'CERO PESOS 00/100 M.N.'
-importeConLetra(21);            // 'VEINTIÚN PESOS 00/100 M.N.'
-importeConLetra(1000000);       // 'UN MILLÓN DE PESOS 00/100 M.N.'
-importeConLetra(0.1 + 0.2);     // 'CERO PESOS 30/100 M.N.'
+amountToWords(1234.5);        // 'ONE THOUSAND TWO HUNDRED THIRTY-FOUR PESOS 50/100 M.N.'
+amountToWords('$1,234.50');   // same as above
+amountToWords(1);             // 'ONE PESO 00/100 M.N.'
+amountToWords(21);            // 'TWENTY-ONE PESOS 00/100 M.N.'
+amountToWords(1000000);       // 'ONE MILLION PESOS 00/100 M.N.'
+amountToWords(0.1 + 0.2);     // 'ZERO PESOS 30/100 M.N.'
+amountToWords(2500.75, { currency: 'USD' });
+// 'TWO THOUSAND FIVE HUNDRED DOLLARS 75/100 USD'
 
-numeroALetras(1234);            // 'mil doscientos treinta y cuatro'
-numeroALetras(21);              // 'veintiuno'
+numberToWords(1234);          // 'one thousand two hundred thirty-four'
+numberToWords(-5);            // 'minus five'
+```
+
+Spanish output from the same functions:
+
+```ts
+amountToWords(1234.5, { language: 'es' });   // 'MIL DOSCIENTOS TREINTA Y CUATRO PESOS 50/100 M.N.'
+numberToWords(21, { language: 'es' });       // 'veintiuno'
 ```
 
 CommonJS:
 
 ```js
-const { importeConLetra } = require('importe-con-letra');
+const { amountToWords } = require('importe-con-letra');
 ```
 
 ## API
 
-### `importeConLetra(monto, opciones?)`
+The library has two pairs of functions. Both do the same thing; they differ in option names and in the default language.
 
-`monto` es un `number`, un `string` o un `bigint`. Los strings pueden traer `$`, comas de miles y signo: `"$1,234.50"`, `"-1,000"`. Devuelve el importe con letra.
+| Function | Default language | Options |
+| --- | --- | --- |
+| `amountToWords(amount, options?)` | English | English names (`language`, `currency`, ...) |
+| `numberToWords(n, options?)` | English | English names |
+| `importeConLetra(monto, opciones?)` | Spanish | Spanish names (`idioma`, `moneda`, ...); see [README.es.md](README.es.md) |
+| `numeroALetras(n, opciones?)` | Spanish | Spanish names |
 
-Separadores: el punto es el decimal y la coma es el separador de miles. La coma solo vale con agrupación correcta: de 1 a 3 dígitos iniciales sin cero a la izquierda y luego grupos de 3 (`1,234` sí; `01,234`, `1,23` y `12,3456` lanzan `TypeError`). `"1.234"` es 1.234, es decir, `UN PESO 23/100`. El formato europeo (`1.234,50`) no está soportado.
+Everything below uses the English names. The Spanish functions accept `idioma: 'en'` and return the same English text.
 
-`opciones` puede ser `null` o `undefined`. Un valor no válido en `centavos`, `negativos`, `mayusculas`, `unMil` o `sufijo` lanza `TypeError`.
+### `amountToWords(amount, options?)`
 
-| Opción | Valores | Default | Efecto |
+`amount` is a `number`, a `string` or a `bigint`. Strings may include `$`, thousands commas and a sign: `"$1,234.50"`, `"-1,000"`. `options` may be `null` or `undefined`. An invalid option value throws `TypeError`.
+
+| Option | Values | Default | Effect |
 | --- | --- | --- | --- |
-| `moneda` | `"MXN"`, `"USD"` o un objeto | `"MXN"` | Moneda. Ver abajo. |
-| `mayusculas` | `boolean` | `true` | `false` devuelve las palabras en minúsculas. El sufijo no cambia. |
-| `centavos` | `"numerico"`, `"letra"` | `"numerico"` | `50/100` o `CON CINCUENTA CENTAVOS`. Con 0 centavos no agrega nada: `DOSCIENTOS UN PESOS M.N.`. |
-| `sufijo` | `boolean`, `string` | `true` | `false` quita `M.N.`; un string lo reemplaza. |
-| `unMil` | `boolean` | `false` | `UN MIL` en lugar de `MIL`. |
-| `negativos` | `"error"`, `"menos"` | `"error"` | Un monto negativo lanza `RangeError`, o se antepone `MENOS`. |
+| `language` | `"en"`, `"es"` | `"en"` | Language of the output and of error messages. |
+| `currency` | `"MXN"`, `"USD"` or an object | `"MXN"` | Currency. See below. |
+| `uppercase` | `boolean` | `true` | `false` returns lowercase words. The suffix is left as is. |
+| `cents` | `"fraction"`, `"words"` | `"fraction"` | `50/100` or `AND FIFTY CENTS`. With zero cents nothing is added: `FIVE PESOS M.N.`. |
+| `suffix` | `boolean`, `string` | `true` | `false` drops `M.N.`; a string replaces it. |
+| `negatives` | `"error"`, `"minus"` | `"error"` | A negative amount throws `RangeError`, or `MINUS` is prepended. |
+| `oneThousand` | `boolean` | `false` | Spanish only: `UN MIL` instead of `MIL`. Ignored in English. |
 
 ```ts
-importeConLetra(2500.75, { moneda: 'USD' });
-// 'DOS MIL QUINIENTOS DÓLARES 75/100 USD'
+amountToWords(1234.5, { cents: 'words' });
+// 'ONE THOUSAND TWO HUNDRED THIRTY-FOUR PESOS AND FIFTY CENTS M.N.'
 
-importeConLetra(99.01, { centavos: 'letra', mayusculas: false });
-// 'noventa y nueve pesos con un centavo M.N.'
+amountToWords(5.01, { cents: 'words', uppercase: false });
+// 'five pesos and one cent M.N.'
 
-importeConLetra(1234.5, { unMil: true });
-// 'UN MIL DOSCIENTOS TREINTA Y CUATRO PESOS 50/100 M.N.'
+amountToWords(5, { suffix: false });
+// 'FIVE PESOS 00/100'
 
-importeConLetra(5, { sufijo: false });
-// 'CINCO PESOS 00/100'
-
-importeConLetra(-5, { negativos: 'menos' });
-// 'MENOS CINCO PESOS 00/100 M.N.'
+amountToWords(-5, { negatives: 'minus' });
+// 'MINUS FIVE PESOS 00/100 M.N.'
 ```
 
-Moneda personalizada:
+Custom currency:
 
 ```ts
-importeConLetra(1, {
-  moneda: { singular: 'euro', plural: 'euros', sufijo: 'EUR' },
-});
-// 'UN EURO 00/100 EUR'
+amountToWords(1, { currency: { singular: 'euro', plural: 'euros', suffix: 'EUR' } });
+// 'ONE EURO 00/100 EUR'
+
+// Different names per language
+const pound = {
+  singular: { en: 'pound', es: 'libra' },
+  plural: { en: 'pounds', es: 'libras' },
+};
+amountToWords(2, { currency: pound });                    // 'TWO POUNDS 00/100'
+amountToWords(2, { currency: pound, language: 'es' });    // 'DOS LIBRAS 00/100'
 ```
 
-Campos de la moneda: `singular`, `plural`, `centavoSingular` (default `centavo`), `centavoPlural` (default `centavos`), `sufijo` y `genero` (`"masculino"` por defecto; `"femenino"` da `UNA PESETA`, `DOSCIENTAS MIL PESETAS`).
+Currency fields: `singular`, `plural`, `centSingular` (default `cent`; `centavo` in Spanish), `centPlural` (default `cents`; `centavos`), `suffix` and `gender` (`"masculine"` by default; `"feminine"` gives `UNA PESETA` in Spanish and has no effect in English). `singular` and `plural` can be a string or an `{ en, es }` object; if the object lacks the active language, the call throws `TypeError`. Built-in names: MXN is `peso`/`pesos`, USD is `dollar`/`dollars` (`dólar`/`dólares` in Spanish).
 
-### `numeroALetras(n, opciones?)`
+### `numberToWords(n, options?)`
 
-Solo la parte entera, en minúsculas y sin sustantivo. Acepta `number` o `bigint`. Los decimales de un `number` se truncan. Opciones: `apocope` (`veintiún`), `genero` (`"femenino"` da `una`, `quinientas`) y `unMil`.
+The integer part only, with no currency noun. Accepts `number` or `bigint`; decimals of a `number` are truncated. Lowercase by default.
 
-### Reglas que aplica
+| Option | Default | Effect |
+| --- | --- | --- |
+| `language` | `"en"` | `"en"` or `"es"`. |
+| `uppercase` | `false` | Uppercase output. |
+| `oneThousand` | `false` | Spanish only: `un mil`. |
+| `apocope` | `false` | Spanish only: `veintiún` instead of `veintiuno`. |
+| `gender` | `"masculine"` | Spanish only: `"feminine"` gives `una`, `quinientas`. |
 
-- `UN PESO`, `CERO PESOS`, `CIEN` y `CIENTO UN`.
-- `UN`/`VEINTIÚN` delante de un sustantivo; `uno`/`veintiuno` en `numeroALetras` sin sustantivo.
-- `DIECISÉIS`, `VEINTIDÓS`, `VEINTITRÉS` y `VEINTISÉIS`, con tilde.
-- `UN MILLÓN DE PESOS` cuando el entero termina en millón, billón o trillón y no tiene resto. `DOS MILLONES UN PESOS` si lo tiene.
-- Escala larga: `MIL MILLONES` = 10^9, `UN BILLÓN` = 10^12, `UN TRILLÓN` = 10^18. El máximo es 999 999 999 999 999 999 999 999 (menor a 10^24).
-- Un monto que redondea a 0 (por ejemplo `-0.004`) da `CERO PESOS` sin signo.
-- Los centavos se redondean a 2 decimales con el valor decimal tal como se escribe, sin aritmética de coma flotante: `1.005` da `01/100` y `0.1 + 0.2` da `30/100`. El redondeo es medio hacia arriba.
+### English rules
 
-### Errores
+- Short scale: `BILLION` = 10^9, `TRILLION` = 10^12, up to `SEXTILLION` = 10^21. The maximum is 999 999 999 999 999 999 999 999 (below 10^24).
+- Hyphen in 21 to 99 (`TWENTY-ONE`), no `AND` after hundred (`ONE HUNDRED ONE`), no `OF` after million (`ONE MILLION PESOS`).
+- Singular for exactly one (`ONE PESO`, `ONE DOLLAR`, `ONE CENT`); plural otherwise, including zero.
+- An amount that rounds to zero (for example `-0.004`) gives `ZERO PESOS` with no sign.
+- Cents are rounded to two decimals from the decimal text itself, not through floating-point math: `1.005` gives `01/100` and `0.1 + 0.2` gives `30/100`. Rounding is half up.
+- The suffix follows the currency (`M.N.`, `USD`), in both languages.
 
-- `NaN`, `Infinity`, strings que no son un monto, `null` y otros tipos: `TypeError`.
-- Negativos sin `negativos: "menos"`, montos de 10^24 o más, `number` mayores que `Number.MAX_SAFE_INTEGER` y strings con notación científica de exponente mayor a 30 en valor absoluto: `RangeError`. Para montos enormes pasa un string.
+### Separators
 
-## "MIL" o "UN MIL"
+The dot is the decimal separator and the comma is the thousands separator. A comma is accepted only in proper grouping: 1 to 3 leading digits without a leading zero, then groups of 3 (`1,234` works; `01,234`, `1,23` and `12,3456` throw `TypeError`). `"1.234"` is 1.234, that is, `ONE PESO 23/100`. European format (`1.234,50`) is not supported.
 
-Por defecto `1000` es `MIL PESOS`, la forma habitual en español. Algunos sistemas de facturación y la librería `numero-a-letras` escriben `UN MIL`; por eso existe `{ unMil: true }`. Aplica a cualquier "mil" que quede solo, también en `UN MIL MILLONES`. No cambia `DOS MIL` ni `VEINTIÚN MIL`.
+### Errors
+
+Messages come in the language of the call: English for `amountToWords` and `numberToWords`, Spanish for the Spanish functions, or whatever `language`/`idioma` says.
+
+- `NaN`, `Infinity`, strings that are not an amount, `null` and other types: `TypeError`.
+- Negative amounts without `negatives: "minus"`, amounts of 10^24 or more, a `number` above `Number.MAX_SAFE_INTEGER`, and scientific notation with an exponent above 30 in absolute value: `RangeError`. For huge amounts pass a string.
+- Invalid option values, an unknown currency name or a malformed currency object: `TypeError`.
+
+```ts
+amountToWords(-5);
+// RangeError: The amount is negative. Use { negatives: "minus" } to allow it.
+```
+
+### Spanish rules
+
+The Spanish output follows these rules; they apply when `language: 'es'`.
+
+- `UN PESO`, `CERO PESOS`, `CIEN`, `CIENTO UN`; `UN`/`VEINTIÚN` before a noun, `uno`/`veintiuno` in `numberToWords`.
+- Accents: `DIECISÉIS`, `VEINTIDÓS`, `VEINTITRÉS`, `VEINTISÉIS`.
+- `UN MILLÓN DE PESOS` when the integer ends in a million, billón or trillón with no remainder; `DOS MILLONES UN PESOS` otherwise.
+- Long scale: `MIL MILLONES` = 10^9, `UN BILLÓN` = 10^12, `UN TRILLÓN` = 10^18.
+- `1000` is `MIL PESOS` by default. Some billing systems write `UN MIL`; use `oneThousand: true`. It affects any lone "mil", including `UN MIL MILLONES`, but not `DOS MIL` or `VEINTIÚN MIL`.
+- Cents in words: `CON CINCUENTA CENTAVOS`.
 
 ## CFDI
 
-La salida usa el formato habitual del campo de importe con letra de facturas y recibos: palabras en mayúsculas, centavos como `NN/100` y el sufijo `M.N.`. Si tu PDF lleva otro formato, ajústalo con las opciones.
+The default output matches the usual amount-in-words field on Mexican invoices and receipts: uppercase words, cents as `NN/100` and the `M.N.` suffix. For Spanish CFDI use `language: 'es'` or the Spanish functions. If your PDF uses another layout, adjust it with the options.
 
-## Migrar desde `numero-a-letras`
+## Migrating from `numero-a-letras`
 
 ```js
-// Antes
+// Before
 const { NumerosALetras } = require('numero-a-letras');
 NumerosALetras(1234.5);
 // 'Un Mil Doscientos Treinta y Cuatro Pesos 50/100 M.N.'
 
-// Después
+// After
 const { importeConLetra } = require('importe-con-letra');
 importeConLetra(1234.5, { mayusculas: false, unMil: true });
 ```
 
-`NumerosALetras` devuelve Title Case y sin tildes. Para acercarte a esa salida, pasa la cadena por tu propia función de capitalización; `importeConLetra` solo devuelve mayúsculas o minúsculas.
+`NumerosALetras` returns Title Case without accents. To get close to that, run the result through your own capitalization function; `importe-con-letra` only returns uppercase or lowercase.
 
-Diferencias de comportamiento, comparadas manualmente con `numero-a-letras@1.0.6`:
+Behavior differences, compared by hand with `numero-a-letras@1.0.6`:
 
-| Entrada | `numero-a-letras` | `importe-con-letra` |
+| Input | `numero-a-letras` | `importe-con-letra` |
 | --- | --- | --- |
-| `1000` | `Un Mil Pesos 00/100 M.N.` | `MIL PESOS 00/100 M.N.` (`UN MIL` con `unMil: true`) |
+| `1000` | `Un Mil Pesos 00/100 M.N.` | `MIL PESOS 00/100 M.N.` (`UN MIL` with `unMil: true`) |
 | `21` | `Veintiun Pesos ...` | `VEINTIÚN PESOS ...` |
 | `16`, `22`, `23` | `Dieciseis`, `Veintidos`, `Veintitres` | `DIECISÉIS`, `VEINTIDÓS`, `VEINTITRÉS` |
-| `1000000000` | `Millones de Pesos ...` (error) | `MIL MILLONES DE PESOS ...` |
-| `1000000000000` | `Millones de Pesos ...` (error) | `UN BILLÓN DE PESOS ...` |
-| `-5` | `Novecientos Noventa y Nueve Mil ... Cinco Pesos` (error) | `RangeError`, o `MENOS CINCO PESOS` con `negativos: "menos"` |
-| `"$1,234"` | `Pesos` (error) | `MIL DOSCIENTOS TREINTA Y CUATRO PESOS 00/100 M.N.` |
+| `1000000000` | `Millones de Pesos ...` (bug) | `MIL MILLONES DE PESOS ...` |
+| `1000000000000` | `Millones de Pesos ...` (bug) | `UN BILLÓN DE PESOS ...` |
+| `-5` | `Novecientos Noventa y Nueve Mil ... Cinco Pesos` (bug) | `RangeError`, or `MENOS CINCO PESOS` with `negativos: "menos"` |
+| `"$1,234"` | `Pesos` (bug) | `MIL DOSCIENTOS TREINTA Y CUATRO PESOS 00/100 M.N.` |
 | `1.005` | `Un Peso 00/100 M.N.` | `UN PESO 01/100 M.N.` |
-| `NaN` | `Pesos` (error) | `TypeError` |
+| `NaN` | `Pesos` (bug) | `TypeError` |
 
-La función vieja acepta un segundo argumento con `plural`, `singular`, `centPlural` y `centSingular`. Aquí eso es `moneda: { singular, plural, centavoSingular, centavoPlural }`.
+The old function takes a second argument with `plural`, `singular`, `centPlural` and `centSingular`. Here that is `moneda: { singular, plural, centavoSingular, centavoPlural }`, or `currency: { singular, plural, centSingular, centPlural }` in the English API.
 
-## English
-
-`importe-con-letra` turns a monetary amount into Spanish words in the format used on Mexican invoices (CFDI) and receipts: `importeConLetra(1234.5)` returns `MIL DOSCIENTOS TREINTA Y CUATRO PESOS 50/100 M.N.`. It has no runtime dependencies, ships ESM, CJS and type declarations, and needs Node 20 or later. Cents are rounded from the decimal string, so there are no floating-point errors. Supports MXN, USD and custom currencies, the long numeric scale (billón = 10^12), and `numeroALetras(n)` for plain integers. It is a maintained replacement for `numero-a-letras`.
-
-## Desarrollo
+## Development
 
 ```bash
 npm install
@@ -154,6 +198,6 @@ npm test
 npm run build
 ```
 
-## Licencia
+## License
 
 MIT

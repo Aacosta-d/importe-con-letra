@@ -1,7 +1,7 @@
 {
   "name": "importe-con-letra",
   "version": "0.1.0",
-  "description": "Convierte importes a texto en pesos mexicanos (importe con letra para CFDI, facturas y recibos). Sin dependencias.",
+  "description": "Convert amounts to words in English or Spanish (MXN/USD, CFDI, invoices, check writing). Convierte importes a texto en español o inglés. Zero dependencies.",
   "keywords": [
     "numero a letras",
     "numero-a-letras",
@@ -13,7 +13,17 @@
     "sat",
     "facturacion",
     "number to words",
-    "spanish"
+    "spanish",
+    "amount in words",
+    "amount to words",
+    "check writing",
+    "cheque",
+    "invoice",
+    "money to words",
+    "currency to words",
+    "english",
+    "bilingual",
+    "importe en letra"
   ],
   "license": "MIT",
   "author": "Angel Guerra",
@@ -46,6 +56,7 @@
   "files": [
     "dist",
     "README.md",
+    "README.es.md",
     "LICENSE"
   ],
   "engines": {
