@@ -8,7 +8,9 @@ export interface MontoNormalizado {
   centavos: number;
 }
 
-const FORMATO = /^([+-])?\s*\$?\s*([+-])?\s*(\d{1,3}(?:,\d{3})+|\d*)(?:\.(\d*))?$/;
+const FORMATO = /^([+-])?\s*\$?\s*([+-])?\s*([1-9]\d{0,2}(?:,\d{3})+|\d*)(?:\.(\d*))?$/;
+
+const MAX_EXPONENTE = 30;
 
 /** Expande notación científica ("1e-7", "1.5e+3") a decimal plano. */
 function expandirExponente(texto: string): string {
@@ -16,6 +18,9 @@ function expandirExponente(texto: string): string {
   if (!m) return texto;
   const [, signo = '', ent = '', frac = '', exp = '0'] = m;
   const digitos = ent + frac;
+  if (!(Math.abs(Number(exp)) <= MAX_EXPONENTE)) {
+    throw new RangeError(`Exponente fuera de rango en "${texto.slice(0, 40)}": usa |exponente| <= ${MAX_EXPONENTE}.`);
+  }
   const punto = ent.length + Number(exp);
   if (punto <= 0) return `${signo}0.${'0'.repeat(-punto)}${digitos}`;
   if (punto >= digitos.length) return `${signo}${digitos}${'0'.repeat(punto - digitos.length)}`;
@@ -37,7 +42,7 @@ export function normalizarMonto(monto: unknown): MontoNormalizado {
   } else if (typeof monto === 'string') {
     texto = expandirExponente(monto.trim());
   } else {
-    throw new TypeError(`El monto debe ser number o string, se recibió ${monto === null ? 'null' : typeof monto}.`);
+    throw new TypeError(`El monto debe ser number, string o bigint, se recibió ${monto === null ? 'null' : typeof monto}.`);
   }
 
   const m = FORMATO.exec(texto);
