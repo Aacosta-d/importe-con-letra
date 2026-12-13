@@ -137,7 +137,7 @@ Messages come in the language of the call: English for `amountToWords` and `numb
 
 - `NaN`, `Infinity`, strings that are not an amount, `null` and other types: `TypeError`.
 - Negative amounts without `negatives: "minus"`, amounts of 10^24 or more, a `number` above `Number.MAX_SAFE_INTEGER`, and scientific notation with an exponent above 30 in absolute value: `RangeError`. For huge amounts pass a string.
-- Invalid option values, an unknown currency name or a malformed currency object: `TypeError`.
+- An unknown option key (the message suggests the equivalent when it is the other API's name: `Unknown option "moneda". Did you mean "currency"?`), invalid option values, an unknown currency name, or a malformed currency object, including an `{ en, es }` name without the active language: `TypeError`.
 
 ```ts
 amountToWords(-5);
@@ -179,14 +179,14 @@ Behavior differences, compared by hand with `numero-a-letras@1.0.6`:
 | Input | `numero-a-letras` | `importe-con-letra` |
 | --- | --- | --- |
 | `1000` | `Un Mil Pesos 00/100 M.N.` | `MIL PESOS 00/100 M.N.` (`UN MIL` with `unMil: true`) |
-| `21` | `Veintiun Pesos ...` | `VEINTIÚN PESOS ...` |
-| `16`, `22`, `23` | `Dieciseis`, `Veintidos`, `Veintitres` | `DIECISÉIS`, `VEINTIDÓS`, `VEINTITRÉS` |
-| `1000000000` | `Millones de Pesos ...` (bug) | `MIL MILLONES DE PESOS ...` |
-| `1000000000000` | `Millones de Pesos ...` (bug) | `UN BILLÓN DE PESOS ...` |
-| `-5` | `Novecientos Noventa y Nueve Mil ... Cinco Pesos` (bug) | `RangeError`, or `MENOS CINCO PESOS` with `negativos: "menos"` |
-| `"$1,234"` | `Pesos` (bug) | `MIL DOSCIENTOS TREINTA Y CUATRO PESOS 00/100 M.N.` |
-| `1.005` | `Un Peso 00/100 M.N.` | `UN PESO 01/100 M.N.` |
-| `NaN` | `Pesos` (bug) | `TypeError` |
+| `21` | `Veintiun Pesos ...` (missing accent) | `VEINTIÚN PESOS ...` |
+| `16`, `22`, `23` | `Dieciseis`, `Veintidos`, `Veintitres` (missing accents) | `DIECISÉIS`, `VEINTIDÓS`, `VEINTITRÉS` |
+| `1000000000` | `Millones de Pesos ...` (wrong output) | `MIL MILLONES DE PESOS ...` |
+| `1000000000000` | `Millones de Pesos ...` (wrong output) | `UN BILLÓN DE PESOS ...` |
+| `-5` | `Novecientos Noventa y Nueve Mil ... Cinco Pesos` (wrong output) | `RangeError`, or `MENOS CINCO PESOS` with `negativos: "menos"` |
+| `"$1,234"` | `Pesos` (wrong output) | `MIL DOSCIENTOS TREINTA Y CUATRO PESOS 00/100 M.N.` |
+| `1.005` | `Un Peso 00/100 M.N.` (rounds down) | `UN PESO 01/100 M.N.` (rounds half up) |
+| `NaN` | `Pesos` (wrong output) | `TypeError` |
 
 The old function takes a second argument with `plural`, `singular`, `centPlural` and `centSingular`. Here that is `moneda: { singular, plural, centavoSingular, centavoPlural }`, or `currency: { singular, plural, centSingular, centPlural }` in the English API.
 

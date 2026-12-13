@@ -9,6 +9,8 @@ export interface Mensajes {
   optionBoolOrString(nombre: string): string;
   unknownCurrency(valor: string, hint: string): string;
   customCurrency(hint: string): string;
+  missingName(campo: string): string;
+  unknownOption(nombre: string, sugerencia?: string): string;
   badGender(campo: string, valor: unknown, validos: string): string;
   amountNotFinite(valor: number): string;
   amountUnsafe: string;
@@ -31,6 +33,8 @@ const es: Mensajes = {
   optionBoolOrString: (n) => `Opción "${n}" debe ser boolean o string.`,
   unknownCurrency: (m, hint) => `Moneda desconocida: "${m}". Usa "MXN", "USD" o un objeto ${hint}.`,
   customCurrency: (hint) => `La moneda personalizada necesita ${hint}.`,
+  missingName: (c) => `La moneda personalizada no tiene nombre en español para "${c}".`,
+  unknownOption: (n, s) => `Opción desconocida "${n}".${s ? ` ¿Quisiste decir "${s}"?` : ''}`,
   badGender: (campo, v, vals) => `${campo} no válido: ${String(v)}. Usa ${vals}.`,
   amountNotFinite: (v) => `El monto debe ser un número finito, se recibió ${v}.`,
   amountUnsafe: 'El monto supera Number.MAX_SAFE_INTEGER y perdería precisión. Pásalo como string.',
@@ -53,6 +57,8 @@ const en: Mensajes = {
   optionBoolOrString: (n) => `Option "${n}" must be a boolean or a string.`,
   unknownCurrency: (m, hint) => `Unknown currency: "${m}". Use "MXN", "USD" or an object ${hint}.`,
   customCurrency: (hint) => `A custom currency needs ${hint}.`,
+  missingName: (c) => `The custom currency has no English name for "${c}".`,
+  unknownOption: (n, s) => `Unknown option "${n}".${s ? ` Did you mean "${s}"?` : ''}`,
   badGender: (campo, v, vals) => `Invalid ${campo}: ${String(v)}. Use ${vals}.`,
   amountNotFinite: (v) => `The amount must be a finite number, received ${v}.`,
   amountUnsafe: 'The amount exceeds Number.MAX_SAFE_INTEGER and would lose precision. Pass it as a string.',

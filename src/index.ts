@@ -117,6 +117,7 @@ interface Resuelto {
 /** Nombres públicos de las opciones y de los valores, por API. */
 interface Spec {
   lang: Idioma;
+  moneda: string;
   idioma: string;
   mayusculas: string;
   centavos: string;
@@ -131,18 +132,37 @@ interface Spec {
 }
 
 const SPEC_ES: Spec = {
-  lang: 'es', idioma: 'idioma', mayusculas: 'mayusculas', centavos: 'centavos', sufijo: 'sufijo', unMil: 'unMil',
+  lang: 'es', moneda: 'moneda', idioma: 'idioma', mayusculas: 'mayusculas', centavos: 'centavos', sufijo: 'sufijo', unMil: 'unMil',
   negativos: 'negativos', genero: 'genero',
   centavosValores: ['numerico', 'letra'], negativosValores: ['error', 'menos'], generoValores: ['masculino', 'femenino'],
   campos: { singular: 'singular', plural: 'plural', centSingular: 'centavoSingular', centPlural: 'centavoPlural', sufijo: 'sufijo', genero: 'genero' },
 };
 
 const SPEC_EN: Spec = {
-  lang: 'en', idioma: 'language', mayusculas: 'uppercase', centavos: 'cents', sufijo: 'suffix', unMil: 'oneThousand',
+  lang: 'en', moneda: 'currency', idioma: 'language', mayusculas: 'uppercase', centavos: 'cents', sufijo: 'suffix', unMil: 'oneThousand',
   negativos: 'negatives', genero: 'gender',
   centavosValores: ['fraction', 'words'], negativosValores: ['error', 'minus'], generoValores: ['masculine', 'feminine'],
   campos: { singular: 'singular', plural: 'plural', centSingular: 'centSingular', centPlural: 'centPlural', sufijo: 'suffix', genero: 'gender' },
 };
+
+type Clase = 'importe' | 'numero';
+
+/** Claves públicas válidas por clase de función, en el mismo orden para las dos APIs. */
+function claves(spec: Spec, clase: Clase): string[] {
+  return clase === 'importe'
+    ? [spec.idioma, spec.moneda, spec.mayusculas, spec.centavos, spec.sufijo, spec.unMil, spec.negativos]
+    : [spec.idioma, spec.mayusculas, spec.unMil, 'apocope', spec.genero];
+}
+
+function validarClaves(o: Record<string, unknown>, spec: Spec, clase: Clase, msg: Mensajes): void {
+  const propias = claves(spec, clase);
+  const otra = claves(spec === SPEC_ES ? SPEC_EN : SPEC_ES, clase);
+  for (const k of Object.keys(o)) {
+    if (propias.includes(k)) continue;
+    const i = otra.indexOf(k);
+    throw new TypeError(msg.unknownOption(k, i >= 0 ? propias[i] : undefined));
+  }
+}
 
 const comillas = (vals: readonly unknown[]): string => vals.map((v) => `"${String(v)}"`).join(', ');
 
@@ -176,13 +196,18 @@ function booleana(o: Record<string, unknown>, nombre: string, msg: Mensajes): bo
   return v;
 }
 
-function nombreLocal(v: unknown, lang: Idioma): string | undefined {
+function nombreLocal(v: unknown, lang: Idioma, campo: string, requerido: boolean, hint: string, msg: Mensajes): string | undefined {
+  if (v === undefined) {
+    if (requerido) throw new TypeError(msg.customCurrency(hint));
+    return undefined;
+  }
   if (typeof v === 'string') return v;
   if (v && typeof v === 'object') {
     const t = (v as Record<string, unknown>)[lang];
     if (typeof t === 'string') return t;
+    throw new TypeError(msg.missingName(campo));
   }
-  return undefined;
+  throw new TypeError(msg.customCurrency(hint));
 }
 
 function resolverMoneda(m: unknown, monedaKey: string, lang: Idioma, spec: Spec, msg: Mensajes): Resuelto['moneda'] {
@@ -200,11 +225,11 @@ function resolverMoneda(m: unknown, monedaKey: string, lang: Idioma, spec: Spec,
     return { ...nombres, ...porDefecto, sufijo: MONEDAS[k].sufijo, genero: 'masculino' };
   }
   const o = m as Record<string, unknown> | null;
-  const singular = o ? nombreLocal(o[c.singular], lang) : undefined;
-  const plural = o ? nombreLocal(o[c.plural], lang) : undefined;
-  if (!o || typeof o !== 'object' || singular === undefined || plural === undefined) {
-    throw new TypeError(msg.customCurrency(hint));
-  }
+  if (!o || typeof o !== 'object') throw new TypeError(msg.customCurrency(hint));
+  const singular = nombreLocal(o[c.singular], lang, c.singular, true, hint, msg) as string;
+  const plural = nombreLocal(o[c.plural], lang, c.plural, true, hint, msg) as string;
+  const centSingular = nombreLocal(o[c.centSingular], lang, c.centSingular, false, hint, msg) ?? porDefecto.centSingular;
+  const centPlural = nombreLocal(o[c.centPlural], lang, c.centPlural, false, hint, msg) ?? porDefecto.centPlural;
   const g = o[c.genero];
   if (g !== undefined && !spec.generoValores.includes(g as string)) {
     throw new TypeError(msg.badGender(`${monedaKey}.${c.genero}`, g, comillas(spec.generoValores)));
@@ -212,8 +237,8 @@ function resolverMoneda(m: unknown, monedaKey: string, lang: Idioma, spec: Spec,
   return {
     singular,
     plural,
-    centSingular: nombreLocal(o[c.centSingular], lang) ?? porDefecto.centSingular,
-    centPlural: nombreLocal(o[c.centPlural], lang) ?? porDefecto.centPlural,
+    centSingular,
+    centPlural,
     sufijo: typeof o[c.sufijo] === 'string' ? (o[c.sufijo] as string) : '',
     genero: g === spec.generoValores[1] ? 'femenino' : 'masculino',
   };
@@ -223,6 +248,7 @@ function resolverOpciones(opciones: unknown, monedaKey: string, spec: Spec): Res
   const o = leerObjeto(opciones, spec);
   const lang = leerIdioma(o, spec);
   const msg = MENSAJES[lang];
+  validarClaves(o, spec, 'importe', msg);
   const cent = enumerada(o, spec.centavos, spec.centavosValores, msg);
   const neg = enumerada(o, spec.negativos, spec.negativosValores, msg);
   const mayusculas = booleana(o, spec.mayusculas, msg);
@@ -275,6 +301,7 @@ function convertirNumero(n: unknown, o: unknown, spec: Spec): string {
   const obj = leerObjeto(o, spec);
   const lang = leerIdioma(obj, spec);
   const msg = MENSAJES[lang];
+  validarClaves(obj, spec, 'numero', msg);
   const mayusculas = booleana(obj, spec.mayusculas, msg) ?? false;
   const unMil = booleana(obj, spec.unMil, msg);
   const apocope = booleana(obj, 'apocope', msg);

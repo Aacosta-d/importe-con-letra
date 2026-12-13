@@ -167,3 +167,32 @@ describe('errores bilingües', () => {
     expect(() => importeConLetra(1, { idioma: 'fr' as never })).toThrow(TypeError);
   });
 });
+
+describe('claves de opciones desconocidas', () => {
+  it('sugiere la equivalente de la otra API', () => {
+    expect(() => amountToWords(5, { moneda: 'USD' } as never)).toThrow(TypeError);
+    expect(() => amountToWords(5, { moneda: 'USD' } as never)).toThrow('Unknown option "moneda". Did you mean "currency"?');
+    expect(() => importeConLetra(5, { currency: 'USD' } as never)).toThrow('Opción desconocida "currency". ¿Quisiste decir "moneda"?');
+    expect(() => numberToWords(5, { genero: 'femenino' } as never)).toThrow('Did you mean "gender"?');
+    expect(() => numeroALetras(5, { gender: 'feminine' } as never)).toThrow('¿Quisiste decir "genero"?');
+  });
+  it('sin equivalente, solo avisa', () => {
+    expect(() => amountToWords(5, { foo: 1 } as never)).toThrow('Unknown option "foo".');
+    expect(() => importeConLetra(5, { foo: 1 } as never)).toThrow('Opción desconocida "foo".');
+    expect(() => importeConLetra(5, { apocope: true } as never)).toThrow(/desconocida "apocope"/);
+  });
+  it('el mensaje sigue la opción de idioma', () => {
+    expect(() => importeConLetra(5, { idioma: 'en', currency: 'USD' } as never)).toThrow('Unknown option "currency". Did you mean "moneda"?');
+  });
+});
+
+describe('nombres de moneda por idioma', () => {
+  it('falta el idioma activo en singular, plural o centavos', () => {
+    expect(() => amountToWords(1, { currency: { singular: { es: 'libra' }, plural: 'pounds' } })).toThrow('The custom currency has no English name for "singular"');
+    expect(() => amountToWords(1, { currency: { singular: 'pound', plural: { es: 'libras' } } })).toThrow(/for "plural"/);
+    expect(() => amountToWords(1, { currency: { singular: 'a', plural: 'b', centSingular: { es: 'x' } } })).toThrow(/for "centSingular"/);
+    expect(() => amountToWords(1, { currency: { singular: 'a', plural: 'b', centPlural: { es: 'x' } } })).toThrow(TypeError);
+    expect(() => importeConLetra(1, { moneda: { singular: { en: 'a' }, plural: 'b' } })).toThrow('La moneda personalizada no tiene nombre en español para "singular"');
+    expect(() => importeConLetra(1, { moneda: { singular: 'a', plural: 'b', centavoPlural: { en: 'x' } } })).toThrow(/centavoPlural/);
+  });
+});

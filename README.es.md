@@ -154,11 +154,11 @@ El punto es el decimal y la coma es el separador de miles. La coma solo vale con
 
 ### Errores
 
-Los mensajes salen en el idioma de la llamada: español en `importeConLetra` y `numeroALetras`, inglés en `amountToWords` y `numberToWords`, o el que indique `idioma`/`language`.
+Los mensajes salen en el idioma de la llamada: español en `importeConLetra` y `numeroALetras`, inglés en `amountToWords` y `numberToWords`, o el que indique `idioma`/`language`. Con `idioma: 'en'` el mensaje sale en inglés, aunque llames a una función en español.
 
 - `NaN`, `Infinity`, strings que no son un monto, `null` y otros tipos: `TypeError`.
 - Negativos sin `negativos: "menos"`, montos de 10^24 o más, `number` mayores que `Number.MAX_SAFE_INTEGER` y strings con notación científica de exponente mayor a 30 en valor absoluto: `RangeError`. Para montos enormes pasa un string.
-- Valores no válidos en las opciones, una moneda desconocida o un objeto de moneda mal formado: `TypeError`.
+- Una clave de opciones desconocida (`TypeError`; si es el nombre de la otra API, el mensaje sugiere el equivalente: `Opción desconocida "currency". ¿Quisiste decir "moneda"?`), valores no válidos en las opciones, una moneda desconocida o un objeto de moneda mal formado, incluido un nombre `{ es, en }` sin el idioma activo: `TypeError`.
 
 ```ts
 importeConLetra(-5);
